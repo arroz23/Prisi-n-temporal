@@ -4,11 +4,20 @@
 <meta charset="UTF-8">
  <link rel="manifest" href="manifest.json">
 <script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');</script>
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Prisión Temporal - Tribunal Secreto</title>
 <style>
   * { box-sizing: border-box; user-select: none; -webkit-user-select: none; margin: 0; padding: 0; }
-  body { background: #0a0a0f; color: #00ffcc; font-family: sans-serif; overflow: hidden; display: flex; flex-direction: column; height: 100vh; }
+  body {
+  background: #0a0a0f;
+  color: #00ffcc;
+  font-family: sans-serif;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  }
   #intro, #minigame, #judge-ui { position: fixed; inset: 0; background: rgba(7, 8, 12, 0.96); z-index: 99; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 20px; text-align: center; }
   #minigame, #judge-ui { display: none; z-index: 100; }
   h1, h2 { color: #ff0055; font-size: 18px; margin-bottom: 10px; }
@@ -27,7 +36,23 @@
   #msg-box { background: rgba(0, 0, 0, 0.9); border-bottom: 1px solid #333; padding: 6px 10px; text-align: center; min-height: 42px; display: flex; align-items: center; justify-content: center; }
   #msg { color: #fff; font-size: 12px; line-height: 1.25; }
   canvas { flex: 1; width: 100%; display: block; background: #090b10; }
-  #controls { height: 122px; background: #0d0d14; display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; border-top: 1px solid #00ffcc44; }
+  #controls {
+  height: 122px;
+  min-height: 122px;
+  flex-shrink: 0;
+  background: #0d0d14;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 16px;
+  border-top: 1px solid #00ffcc44;
+}
+
+@media (max-width: 700px) {
+  #controls {
+    margin-bottom: max(env(safe-area-inset-bottom), 24px);
+  }
+}
   .dpad, .actions { display: flex; gap: 12px; }
   .btn { width: 58px; height: 58px; border-radius: 50%; background: rgba(0, 255, 204, 0.15); border: 2px solid #00ffcc; color: #00ffcc; font-size: 18px; font-weight: bold; display: flex; justify-content: center; align-items: center; touch-action: manipulation; }
   .btn:active { background: #00ffcc; color: #000; }
@@ -101,7 +126,10 @@ let keys = { left: false, right: false };
 const player = { x: 40, y: 100, w: 20, h: 44, vx: 0, vy: 0, grounded: false, hp: 100, atkTimer: 0 };
 const gravity = 0.56;
 
-function resize() { canvas.width = window.innerWidth; canvas.height = window.innerHeight - 194; }
+function resize() {
+  canvas.width = Math.max(1, canvas.clientWidth);
+  canvas.height = Math.max(1, canvas.clientHeight);
+}
 window.addEventListener('resize', resize); resize();
 
 let lasers = [
