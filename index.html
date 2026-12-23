@@ -1,0 +1,1300 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Prisión Temporal - Tribunal Secreto</title>
+<style>
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; margin: 0; padding: 0; }
+  body { background: #0a0a0f; color: #00ffcc; font-family: sans-serif; overflow: hidden; display: flex; flex-direction: column; height: 100vh; }
+  #intro, #minigame, #judge-ui { position: fixed; inset: 0; background: rgba(7, 8, 12, 0.96); z-index: 99; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 20px; text-align: center; }
+  #minigame, #judge-ui { display: none; z-index: 100; }
+  h1, h2 { color: #ff0055; font-size: 18px; margin-bottom: 10px; }
+  p { color: #ddd; font-size: 13px; line-height: 1.4; margin-bottom: 10px; max-width: 330px; }
+  .big-btn { margin-top: 8px; padding: 12px 22px; background: #00ffcc; color: #000; font-weight: bold; border: none; border-radius: 8px; font-size: 14px; width: 100%; max-width: 280px; }
+  .btn-warn { background: #ffcc00; }
+  .btn-danger { background: #ff0055; color: #fff; }
+  #case-card { background: #141824; border: 1px solid #00ffcc55; padding: 14px; border-radius: 8px; margin: 10px 0; max-width: 330px; text-align: left; }
+  #case-card b { color: #ffcc00; }
+  #pulse-track { width: 280px; height: 28px; background: #222; border: 2px solid #555; border-radius: 6px; position: relative; overflow: hidden; margin: 15px 0; }
+  #pulse-zone { position: absolute; top: 0; bottom: 0; left: 115px; width: 50px; background: #00ffcc55; border-left: 2px solid #00ffcc; border-right: 2px solid #00ffcc; }
+  #pulse-cursor { position: absolute; top: 0; bottom: 0; left: 0; width: 8px; background: #ff0055; }
+  #hud { padding: 6px 10px; background: #11111a; border-bottom: 1px solid #00ffcc44; font-size: 10px; display: flex; justify-content: space-between; font-family: monospace; }
+  #hp-bar { color: #ff0055; font-weight: bold; }
+  #state-hud { color: #ffcc00; font-weight: bold; }
+  #msg-box { background: rgba(0, 0, 0, 0.9); border-bottom: 1px solid #333; padding: 6px 10px; text-align: center; min-height: 42px; display: flex; align-items: center; justify-content: center; }
+  #msg { color: #fff; font-size: 12px; line-height: 1.25; }
+  canvas { flex: 1; width: 100%; display: block; background: #090b10; }
+  #controls { height: 122px; background: #0d0d14; display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; border-top: 1px solid #00ffcc44; }
+  .dpad, .actions { display: flex; gap: 12px; }
+  .btn { width: 58px; height: 58px; border-radius: 50%; background: rgba(0, 255, 204, 0.15); border: 2px solid #00ffcc; color: #00ffcc; font-size: 18px; font-weight: bold; display: flex; justify-content: center; align-items: center; touch-action: manipulation; }
+  .btn:active { background: #00ffcc; color: #000; }
+  .btn-act { border-color: #ffcc00; color: #ffcc00; background: rgba(255, 204, 0, 0.15); font-size: 12px; }
+  .btn-act:active { background: #ffcc00; color: #000; }
+  .btn-atk { border-color: #ff0055; color: #ff0055; background: rgba(255, 0, 85, 0.15); font-size: 12px; }
+  .btn-atk:active { background: #ff0055; color: #fff; }
+</style>
+</head>
+<body>
+
+<div id="intro">
+  <h1>EXPEDIENTE #894 - INOCENTE</h1>
+  <p>Condenado injustamente a <b>20 años exteriores</b> por un crimen que <b>NO cometiste</b>.</p>
+  <p><b>RUTA 1:</b> Sabotea el núcleo en el ducto, lidera la rebelión o busca un <b>muro falso</b> en lo alto para hallar al Jefe Secreto.<br><b>RUTA 2:</b> Espera la <b>Hora del Patio</b> y corta la luz.</p>
+  <button class="big-btn" onclick="this.parentElement.style.display='none'; started=true;" ontouchstart="this.parentElement.style.display='none'; started=true;">COMENZAR ESCAPE</button>
+  <button class="big-btn btn-danger" id="btn-zombies">MODO ZOMBIES</button>
+  <button class="big-btn btn-warn" id="btn-dig">MODO EXCAVAR</button>
+</div>
+
+<div id="minigame">
+  <h2 id="mg-title">MINIJUEGO DE PULSO</h2>
+  <p id="mg-desc">Toca DETENER cuando la línea roja esté dentro de la zona verde.</p>
+  <div id="pulse-track"><div id="pulse-zone"></div><div id="pulse-cursor"></div></div>
+  <button class="big-btn" id="mg-btn">DETENER PULSO</button>
+</div>
+
+<div id="judge-ui">
+  <h2 id="j-header">EXPEDIENTE JUDICIAL 1 / 10</h2>
+  <div id="case-card">
+    <p id="j-name"><b>Acusado:</b> ...</p>
+    <p id="j-crime"><b>Cargo:</b> ...</p>
+    <p id="j-proof"><b>Evidencia:</b> ...</p>
+  </div>
+  <button class="big-btn" onclick="verdict('innocent')">ABSOLVER (INOCENTE)</button>
+  <button class="big-btn btn-warn" onclick="verdict('medium')">CONDENA: 5 AÑOS EXT.</button>
+  <button class="big-btn btn-danger" onclick="verdict('max')">CONDENA: 20 AÑOS EXT.</button>
+</div>
+
+<div id="hud">
+  <span id="t-ext">EXT: 0.000 ms</span>
+  <span id="hp-bar">HP: 100%</span>
+  <span id="state-hud">ESTADO: NORMAL</span>
+  <span id="t-int">INT: 0 Años</span>
+</div>
+<div id="msg-box">
+  <div id="msg">Elige tu plan: sube al DUCTO o espera en el RELOJ la Hora del Patio.</div>
+</div>
+<canvas id="game"></canvas>
+
+<div id="controls">
+  <div class="dpad">
+    <div class="btn" id="left">◀</div>
+    <div class="btn" id="right">▶</div>
+  </div>
+  <div class="actions">
+    <div class="btn btn-atk" id="atk">GOLPE</div>
+    <div class="btn btn-act" id="act">USAR</div>
+    <div class="btn" id="jump">▲</div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('game'), ctx = canvas.getContext('2d'), msg = document.getElementById('msg');
+let started = false, extMs = 0, room = 'cell', facing = 1, walkCycle = 0, doorOpen = false, escaped = false, camX = 0;
+let hasKeycard = false, keycardDrop = null;
+let yardTimer = 0, yardOpen = false, powerCut = false;
+let straitjacket = false, hasSpring = false;
+let mgActive = false, mgType = '', mgPos = 0, mgDir = 1, readingPaper = false;
+let keys = { left: false, right: false };
+const player = { x: 40, y: 100, w: 20, h: 44, vx: 0, vy: 0, grounded: false, hp: 100, atkTimer: 0 };
+const gravity = 0.56;
+
+function resize() { canvas.width = window.innerWidth; canvas.height = window.innerHeight - 194; }
+window.addEventListener('resize', resize); resize();
+
+let lasers = [
+  { x: 185, yOffset: 10, dir: 1, speed: 1.7, h: 45 },
+  { x: 325, yOffset: 80, dir: -1, speed: 2.1, h: 45 },
+  { x: 465, yOffset: 30, dir: 1, speed: 2.3, h: 45 },
+  { x: 605, yOffset: 110, dir: -1, speed: 2.0, h: 45 },
+  { x: 745, yOffset: 50, dir: 1, speed: 2.4, h: 45 }
+];
+
+let inmates = [], robots = [], turrets = [], bullets = [], yardGuards = [];
+let boss = { x: 260, y: 100, hp: 220, maxHp: 220, dir: -1, cd: 0, hitFlash: 0 };
+
+const cases = [
+  { name: "Carlos Vega (#112)", crime: "Robo de datos bancarios", proof: "Las cámaras muestran que estaba en otro país ese día.", fair: "innocent", shirt: "#29b6f6" },
+  { name: "Dra. Elena Rostova (#204)", crime: "Sabotaje a reactor médico", proof: "Se hallaron detonadores y planos en su laboratorio.", fair: "max", shirt: "#ef5350" },
+  { name: "Mateo Silva (#319)", crime: "Hurto de comida sintética", proof: "Robó raciones básicas para alimentar a su hermano menor.", fair: "medium", shirt: "#ffa726" },
+  { name: "Viktor Krum (#405)", crime: "Tráfico de armas láser", proof: "Capturado con 40 rifles ilegales y confesión grabada.", fair: "max", shirt: "#ab47bc" },
+  { name: "Sofía Mendoza (#510)", crime: "Hackeo al sistema judicial", proof: "Su cuenta fue clonada por un funcionario corrupto.", fair: "innocent", shirt: "#26a69a" },
+  { name: "Lucas Torres (#618)", crime: "Destrucción de drones civiles", proof: "Dañó 3 drones de vigilancia durante una protesta.", fair: "medium", shirt: "#ffee58" },
+  { name: "General Vance (#701)", crime: "Encarcelamiento masivo de inocentes", proof: "Ordenó condenar a cientos sin juicio para ahorrar costos.", fair: "max", shirt: "#8d6e63" },
+  { name: "Ana Morales (#812)", crime: "Falsificación de identidad", proof: "Usó un pase falso para entrar a ver a su hijo enfermo.", fair: "innocent", shirt: "#ec407a" },
+  { name: "Dante Cruz (#903)", crime: "Asalto a transporte blindado", proof: "ADN y huellas confirmadas en la escena del crimen.", fair: "max", shirt: "#78909c" },
+  { name: "Hector Ruiz (#990)", crime: "Contrabando de baterías", proof: "Vendía celdas de energía robadas en el mercado negro.", fair: "medium", shirt: "#9ccc65" }
+];
+let caseIdx = 0, justiceScore = 0;
+
+function initComplex() {
+  const fY = canvas.height - 25;
+  inmates = [
+    { id: 1, cellX: 165, cellY: fY, x: 180, y: fY - 44, hp: 60, maxHp: 60, freed: false, name: "Preso #102", cycle: 0, cd: 0, hitFlash: 0 },
+    { id: 2, cellX: 430, cellY: fY - 95, x: 445, y: fY - 139, hp: 60, maxHp: 60, freed: false, name: "Preso #409", cycle: 0, cd: 0, hitFlash: 0 },
+    { id: 3, cellX: 830, cellY: fY - 115, x: 845, y: fY - 159, hp: 60, maxHp: 60, freed: false, name: "Preso #771", cycle: 0, cd: 0, hitFlash: 0 }
+  ];
+  robots = [
+    { id: 'patrol', x: 290, y: fY - 50, minX: 220, maxX: 360, hp: 80, maxHp: 80, dir: -1, cd: 0, hitFlash: 0, dropsCard: true },
+    { id: 'mid', x: 660, y: fY - 50, minX: 600, maxX: 760, hp: 95, maxHp: 95, dir: -1, cd: 20, hitFlash: 0, dropsCard: false },
+    { id: 'upper', x: 880, y: fY - 165, minX: 790, maxX: 960, hp: 95, maxHp: 95, dir: -1, cd: 35, hitFlash: 0, dropsCard: false },
+    { id: 'guard1', x: 1120, y: fY - 50, minX: 1030, maxX: 1240, hp: 115, maxHp: 115, dir: -1, cd: 10, hitFlash: 0, dropsCard: false },
+    { id: 'guard2', x: 1250, y: fY - 50, minX: 1050, maxX: 1280, hp: 130, maxHp: 130, dir: -1, cd: 45, hitFlash: 0, dropsCard: false }
+  ];
+  turrets = [
+    { x: 520, y: 18, hp: 50, maxHp: 50, cd: 40, hitFlash: 0 },
+    { x: 1000, y: 18, hp: 60, maxHp: 60, cd: 70, hitFlash: 0 }
+  ];
+  bullets = [];
+}
+
+const PEERS = [
+  { x: 110, n: "Viejo Toño", i: 0, t: ["La caja de luz del centro apaga la cerca.", "Yo llevo 30 años esperando. No esperes tú."] },
+  { x: 330, n: "La Chispa", i: 0, t: ["Sin luz, los robots ven poco. Salta por encima.", "Nunca te pongas delante de su zona roja."] },
+  { x: 560, n: "El Mudo", i: 0, t: ["... (señala las plataformas de la derecha)", "... (hace gesto de que el suelo da corriente)"] },
+  { x: 800, n: "Rata", i: 0, t: ["La puerta está arriba. La plataforma azul se mueve.", "Espera a que se acerque antes de saltar."] }
+];
+const YPLATS = [{ x: 860, up: 55, w: 60 }, { x: 960, up: 110, w: 55 }, { x: 1060, up: 150, w: 55, move: true }, { x: 1180, up: 180, w: 120 }];
+function platX(p) { return p.move ? p.x + Math.sin(Date.now() / 700) * 30 : p.x; }
+
+function initYard() {
+  const fY = canvas.height - 25;
+  powerCut = false;
+  yardGuards = [
+    { x: 260, y: fY - 50, minX: 140, maxX: 410, dir: 1, speed: 1.3 },
+    { x: 620, y: fY - 50, minX: 480, maxX: 790, dir: -1, speed: 1.5 }
+  ];
+}
+initComplex(); initYard();
+
+
+
+// ===== MODO ZOMBIES =====
+const GUNS = [
+  { n: "PISTOLA", dmg: 30, cd: 16, ammo: 60, shots: 1, color: "#ffee58" },
+  { n: "ESCOPETA", dmg: 28, cd: 30, ammo: 30, shots: 4, color: "#ffa726" },
+  { n: "METRALLETA", dmg: 22, cd: 6, ammo: 180, shots: 1, color: "#00e5ff" },
+  { n: "RAYO", dmg: 140, cd: 18, ammo: 40, shots: 1, color: "#76ff03" }
+];
+let Z = null, firing = false;
+
+function readBest() { try { return localStorage.getItem('pt_record') || 0; } catch (e) { return 0; } }
+function saveBest(n) { try { localStorage.setItem('pt_record', n); } catch (e) {} }
+
+function startZombies() {
+  document.getElementById('intro').style.display = 'none';
+  room = 'arena'; started = true; camX = 0;
+  player.x = 370; player.y = canvas.height - 25 - player.h; player.hp = 100;
+  Z = { round: 0, points: 500, zombies: [], shots: [], left: 0, spawn: 0, pause: 90,
+        gun: 0, ammo: 60, pack: 0, jug: false, fast: false, turret: false, tcd: 0,
+        hurt: 0, drop: null, revive: false, best: Number(readBest()), insta: 0, dbl: 0, kills: 0 };
+  msg.innerText = "Mantén GOLPE para disparar. Compra en las máquinas con USAR.";
+}
+
+function machines() {
+  const f = canvas.height - 25;
+  return [
+    { id: 'ammo', x: 40, y: f - 40, label: "BALAS", cost: 250, color: "#ffee58" },
+    { id: 'jug', x: 170, y: f - 110, label: "VIDA+", cost: 2500, color: "#ff0055" },
+    { id: 'box', x: 370, y: f - 40, label: "CAJA ?", cost: 950, color: "#00e5ff" },
+    { id: 'fast', x: 570, y: f - 110, label: "VELOZ", cost: 2000, color: "#76ff03" },
+    { id: 'pack', x: 620, y: f - 40, label: "MEJORAR", cost: 3000, color: "#e040fb" },
+    { id: 'rev', x: 270, y: f - 40, label: "REVIVIR", cost: 1500, color: "#ffffff" },
+    { id: 'tur', x: 710, y: f - 40, label: "TORRETA", cost: 3500, color: "#ff9800" }
+  ];
+}
+
+function buyZombie() {
+  if (escaped) return;
+  const px = player.x + player.w / 2;
+  const m = machines().find(m => Math.abs(px - (m.x + 15)) < 30 && Math.abs(player.y + player.h - (m.y + 40)) < 30);
+  if (!m) { msg.innerText = "Acércate a una máquina y toca USAR."; return; }
+  if ((m.id === 'rev' && Z.revive) || (m.id === 'jug' && Z.jug) || (m.id === 'fast' && Z.fast) || (m.id === 'tur' && Z.turret) || (m.id === 'pack' && Z.pack >= 3)) { msg.innerText = "Ya tienes esta mejora."; return; }
+  if (Z.points < m.cost) { msg.innerText = `${m.label} cuesta $${m.cost}.`; return; }
+  Z.points -= m.cost;
+  if (m.id === 'ammo') Z.ammo = GUNS[Z.gun].ammo;
+  if (m.id === 'box') { let g; do { g = Math.floor(Math.random() * GUNS.length); } while (g === Z.gun); Z.gun = g; Z.ammo = GUNS[g].ammo; Z.pack = 0; }
+  if (m.id === 'jug') { Z.jug = true; player.hp = 200; }
+  if (m.id === 'fast') Z.fast = true;
+  if (m.id === 'rev') Z.revive = true;
+  if (m.id === 'pack') { Z.pack++; Z.ammo = GUNS[Z.gun].ammo; }
+  if (m.id === 'tur') Z.turret = true;
+  msg.innerText = m.id === 'box' ? `¡Te tocó: ${GUNS[Z.gun].n}!` : `¡${m.label} comprado!`;
+}
+
+function hitZombie(z, dmg) {
+  if (z.hp <= 0) return;
+  z.hp -= Z.insta > 0 ? 99999 : dmg; z.flash = 5;
+  const mult = Z.dbl > 0 ? 2 : 1;
+  Z.points += 10 * mult;
+  if (z.hp <= 0) {
+    Z.points += (z.boss ? 1000 : 60) * mult; Z.kills++;
+    if (!Z.drop && Math.random() < 0.08) Z.drop = { x: z.x, type: ["BALAS", "BOMBA", "x2", "MORTAL"][Math.floor(Math.random() * 4)], t: 600 };
+  }
+}
+
+function updateZombies() {
+  if (escaped) return;
+  const f = canvas.height - 25, max = Z.jug ? 200 : 100, gun = GUNS[Z.gun];
+  const spd = Z.fast ? 4.8 : 3.6;
+  player.vx = keys.left ? -spd : keys.right ? spd : 0;
+  walkCycle = player.vx ? walkCycle + 0.25 : 0;
+  player.x = Math.max(8, Math.min(732, player.x + player.vx));
+  player.vy += gravity; player.y += player.vy; player.grounded = false;
+  if (player.y + player.h >= f) { player.y = f - player.h; player.vy = 0; player.grounded = true; }
+  [{ x: 130, y: f - 70, w: 110 }, { x: 530, y: f - 70, w: 110 }].forEach(checkPlat);
+  camX = Math.max(0, Math.min(760 - canvas.width, player.x - canvas.width / 2));
+
+  if (firing && player.atkTimer === 0) {
+    if (Z.ammo > 0) {
+      Z.ammo--; player.atkTimer = Math.ceil(gun.cd * (Z.fast ? 0.7 : 1));
+      for (let i = 0; i < gun.shots; i++) Z.shots.push({ x: player.x + 10, y: player.y + 16, vx: facing * 8, vy: (i - (gun.shots - 1) / 2) * 0.6, dmg: gun.dmg * (1 + Z.pack), color: gun.color });
+    } else {
+      player.atkTimer = 20; msg.innerText = "¡Sin balas! Cuchillo activado.";
+      Z.zombies.forEach(z => { if (Math.abs(player.x + facing * 20 - z.x) < 30 && Math.abs(player.y - z.y) < 40) hitZombie(z, 60); });
+    }
+  }
+
+  if (Z.round >= 100 && Z.left === 0 && Z.zombies.length === 0) {
+    escaped = true; firing = false;
+    msg.innerText = "¡SUPERASTE LAS 100 RONDAS! Toca USAR para volver al menú.";
+    logro('Loco hasta el final');
+    return;
+  }
+  if (Z.left === 0 && Z.zombies.length === 0) {
+    if (Z.pause-- <= 0) { Z.round++; Z.left = Math.min(4 + Z.round * 2, 30); Z.ammo = GUNS[Z.gun].ammo; Z.pause = 180; msg.innerText = `¡RONDA ${Z.round}!`;
+      if (Z.round % 5 === 0) { const hp = 600 + Math.min(Z.round, 30) * 150; Z.zombies.push({ x: 750, y: f - 44, hp, max: hp, boss: true, speed: 0.7, cd: 0, flash: 0, vy: 0 }); msg.innerText = `¡RONDA ${Z.round}: JEFE ZOMBIE!`; } }
+  } else if (Z.left > 0 && Z.zombies.length < 14 && Z.spawn-- <= 0) {
+    const run = Z.round >= 3 && Math.random() < 0.25;
+    const hp = 60 + Math.min(Z.round, 30) * 25;
+    Z.zombies.push({ x: Math.random() < 0.5 ? -10 : 750, y: f - 44, hp, max: hp, run, speed: (run ? 1.2 : 0) + 0.6 + Math.random() * 0.5 + Math.min(Z.round * 0.08, 1.4), cd: 0, flash: 0, vy: 0 });
+    Z.left--; Z.spawn = Math.max(20, 80 - Z.round * 4);
+  }
+
+  if (Z.turret && Z.tcd-- <= 0 && Z.zombies.length) {
+    const z = Z.zombies[0];
+    Z.shots.push({ x: 380, y: f - 30, vx: z.x < 380 ? -8 : 8, vy: 0, dmg: 35, color: "#ff9800" }); Z.tcd = 45;
+  }
+
+  Z.shots = Z.shots.filter(b => {
+    b.x += b.vx; b.y += b.vy;
+    const z = Z.zombies.find(z => z.hp > 0 && Math.abs(b.x - (z.x + 10)) < 12 && b.y > z.y && b.y < z.y + 44);
+    if (z) { hitZombie(z, b.dmg); return false; }
+    return b.x > -20 && b.x < 780;
+  });
+
+  Z.zombies.forEach(z => {
+    if (z.flash > 0) z.flash--;
+    if (z.cd > 0) z.cd--;
+    const dx = player.x - z.x;
+    if (Math.abs(dx) > 14) z.x += Math.sign(dx) * z.speed;
+    const top = f - 70, under = [[130, 240], [530, 640]].some(([a, b]) => z.x + 20 > a && z.x < b);
+    const feet = z.y + 44;
+    if (under && player.y + player.h <= top + 2 && feet > top) { z.y -= 2.5; z.vy = 0; }
+    else {
+      if (z.y >= f - 44 && Math.abs(dx) > 50 && Math.abs(dx) < 150 && Math.random() < 0.01) z.vy = -9;
+      z.vy += gravity; z.y += z.vy;
+      if (under && z.vy > 0 && feet <= top + 0.1 && z.y + 44 >= top) { z.y = top - 44; z.vy = 0; }
+    }
+    if (z.y >= f - 44) { z.y = f - 44; z.vy = 0; }
+    if (Math.abs(dx) < 18 && Math.abs(player.y - z.y) < 34 && z.cd === 0) { player.hp -= z.boss ? 60 : 34; z.cd = 50; Z.hurt = 240; }
+  });
+  Z.zombies = Z.zombies.filter(z => z.hp > 0);
+
+  if (Z.hurt > 0) Z.hurt--; else if (player.hp < max) player.hp = Math.min(max, player.hp + 1);
+
+  if (Z.drop) {
+    if (Math.abs(player.x - Z.drop.x) < 22 && player.y + player.h > f - 20) {
+      const t = Z.drop.type;
+      if (t === "BALAS") Z.ammo = GUNS[Z.gun].ammo;
+      if (t === "BOMBA") { Z.zombies = Z.zombies.filter(z => z.boss); Z.points += 400; }
+      if (t === "x2") Z.dbl = 900;
+      if (t === "MORTAL") Z.insta = 600;
+      msg.innerText = `¡BONUS: ${t}!`; Z.drop = null;
+    } else if (--Z.drop.t <= 0) Z.drop = null;
+  }
+  if (Z.insta > 0) Z.insta--;
+  if (Z.dbl > 0) Z.dbl--;
+
+  if (player.hp <= 0 && Z.revive) { Z.revive = false; player.hp = max; Z.zombies.forEach(z => z.x = z.x < player.x ? -10 : 750); msg.innerText = "¡Has revivido!"; }
+  if (Z.round > Z.best) { Z.best = Z.round; saveBest(Z.best); }
+  if (player.hp <= 0) { player.hp = 0; escaped = true; firing = false; msg.innerText = `GAME OVER: ronda ${Z.round}, ${Z.kills} bajas. Toca USAR para volver al menú.`; }
+  document.getElementById('t-ext').innerText = `${gun.n}${Z.pack ? " +" + Z.pack : ""}: ${Z.ammo}`;
+  document.getElementById('hp-bar').innerText = `HP: ${player.hp}`;
+  document.getElementById('state-hud').innerText = `RONDA ${Z.round} / RÉCORD ${Z.best}`;
+  document.getElementById('t-int').innerText = `$${Z.points}`;
+}
+
+function drawZombies() {
+  const f = canvas.height - 25;
+  ctx.fillStyle = "#10140f"; ctx.fillRect(0, 0, 760, canvas.height);
+  ctx.fillStyle = "#2a3326"; ctx.fillRect(0, f, 760, 25);
+  ctx.fillStyle = "#6d4c41"; ctx.fillRect(130, f - 70, 110, 10); ctx.fillRect(530, f - 70, 110, 10);
+  machines().forEach(m => {
+    ctx.fillStyle = m.color; ctx.fillRect(m.x, m.y, 30, 40);
+    drawTag(m.label, m.x + 15, m.y - 14, m.color); drawTag("$" + m.cost, m.x + 15, m.y - 4, "#fff");
+  });
+  Z.zombies.forEach(z => {
+    drawPerson(z.x, z.y, 20, 44, z.boss ? "#b71c1c" : (z.run ? "#8e24aa" : "#558b2f"), "#33402a", "#222", player.x < z.x ? -1 : 1, z.x / 6, true, z.flash > 0);
+    ctx.fillStyle = "#400"; ctx.fillRect(z.x - 4, z.y - 8, 28, 4); ctx.fillStyle = "#f44"; ctx.fillRect(z.x - 4, z.y - 8, 28 * Math.max(0, z.hp / z.max), 4);
+    if (z.boss) drawTag("JEFE", z.x + 10, z.y - 14, "#ff5252");
+  });
+  Z.shots.forEach(b => { ctx.fillStyle = b.color; ctx.fillRect(b.x, b.y, 8, 3); });
+  ctx.fillStyle = "#000c"; ctx.fillRect(camX + 8, 8, 190, 34);
+  ctx.fillStyle = Z.ammo > 10 ? "#ffee58" : "#ff5252"; ctx.font = "bold 18px monospace"; ctx.textAlign = "left";
+  ctx.fillText("BALAS: " + Z.ammo, camX + 16, 31);
+  if (Z.drop) drawTag("★ " + Z.drop.type, Z.drop.x + 10, f - 8, "#ffee58");
+}
+
+function getWorld() {
+  const floorY = canvas.height - 25;
+  if (room === 'arena') return { width: 760, floorY };
+  if (room === 'riot') return { width: 800, floorY };
+  if (room === 'dig') return { width: COLS * TS, floorY };
+  if (room === 'max') return { width: 3400, floorY };
+  if (room === 'cell') {
+    return {
+      width: canvas.width, floorY,
+      bed: { x: 15, y: floorY - 22, w: 62, h: 22 },
+      clock: { x: 90, y: floorY - 62, w: 28, h: 28 },
+      plat: { x: canvas.width * 0.36, y: floorY - 75, w: 80, h: 10 },
+      vent: { x: canvas.width * 0.41, y: floorY - 125, w: 44, h: 38 },
+      door: { x: canvas.width - 50, y: floorY - 92, w: 38, h: 92 }
+    };
+  } else if (room === 'duct') {
+    return {
+      width: 920, floorY,
+      startPlat: { x: 10, y: floorY - 30, w: 75, h: 30 },
+      exitVent: { x: 20, y: floorY - 70, w: 40, h: 40 },
+      plats: [
+        { x: 120, y: floorY - 60, w: 65, h: 10 },
+        { x: 220, y: floorY - 98, w: 65, h: 10 },
+        { x: 320, y: floorY - 136, w: 65, h: 10 },
+        { x: 425, y: floorY - 105, w: 60, h: 10 },
+        { x: 525, y: floorY - 145, w: 60, h: 10 },
+        { x: 625, y: floorY - 185, w: 60, h: 10 },
+        { x: 725, y: floorY - 220, w: 65, h: 10 }
+      ],
+      endPlat: { x: 815, y: floorY - 245, w: 85, h: 245 },
+      core: { x: 842, y: floorY - 290, w: 34, h: 45 }
+    };
+  } else if (room === 'corridor') {
+    return {
+      width: 1400, floorY,
+      pit: { x: 470, w: 110 },
+      plats: [
+        { x: 360, y: floorY - 52, w: 65, h: 10 },
+        { x: 415, y: floorY - 95, w: 125, h: 12 },
+        { x: 565, y: floorY - 65, w: 70, h: 10 },
+        { x: 720, y: floorY - 60, w: 65, h: 10 },
+        { x: 785, y: floorY - 115, w: 195, h: 12 },
+        { x: 1020, y: floorY - 75, w: 85, h: 10 },
+        { x: 1140, y: floorY - 135, w: 90, h: 10 },
+        { x: 1265, y: floorY - 185, w: 135, h: 10 }
+      ],
+      exitGate: { x: 1330, y: floorY - 95, w: 45, h: 95 }
+    };
+  } else if (room === 'boss') {
+    return { width: canvas.width, floorY };
+  } else if (room === 'courtroom') {
+    return {
+      width: canvas.width, floorY,
+      desk: { x: 95, y: floorY - 34, w: 42, h: 34 },
+      accusedX: canvas.width - 80
+    };
+  } else if (room === 'yard') {
+    return {
+      width: 1300, floorY,
+      fuseBox: { x: 455, y: floorY - 55, w: 32, h: 42 },
+      wallExit: { x: 1240, y: floorY - 260, w: 45, h: 80 }
+    };
+  } else {
+    return { width: canvas.width, floorY, familyX: canvas.width - 95 };
+  }
+}
+
+function openMinigame(type, title, desc) {
+  mgActive = true; mgType = type; mgPos = 0; mgDir = 1; keys.left = false; keys.right = false;
+  document.getElementById('mg-title').innerText = title;
+  document.getElementById('mg-desc').innerText = desc;
+  document.getElementById('minigame').style.display = 'flex';
+}
+
+function stopPulse() {
+  if (!mgActive) return;
+  mgActive = false; document.getElementById('minigame').style.display = 'none';
+  if (mgPos >= 112 && mgPos <= 165) {
+    if (mgType === 'spring') { hasSpring = true; msg.innerText = "¡PULSO PERFECTO! Arrancaste un RESORTE. Presiona USAR para abrir tu camisa."; }
+    else if (mgType === 'unlock') { straitjacket = false; hasSpring = false; msg.innerText = "¡CANDADO ABIERTO! Te quitaste la camisa de fuerza."; }
+    else if (mgType === 'max') { room = 'outside'; escaped = true; camX = 0; player.x = 30; player.y = canvas.height - 25 - player.h; msg.innerText = "¡ESCAPASTE DE LA MEGA MÁXIMA SEGURIDAD!"; }
+  } else msg.innerText = "¡FALLASTE EL PULSO! Inténtalo de nuevo.";
+}
+document.getElementById('mg-btn').addEventListener('click', stopPulse);
+document.getElementById('mg-btn').addEventListener('touchstart', (e) => { e.preventDefault(); stopPulse(); });
+
+function enterCourtroom() {
+  room = 'courtroom'; camX = 0; caseIdx = 0; justiceScore = 0; readingPaper = false;
+  player.x = 30; player.y = getWorld().floorY - player.h;
+  msg.innerText = "SALA DEL TRIBUNAL: Camina hacia el ESTRADO CON PAPELES y toca USAR para leer el caso 1/10.";
+}
+
+function openCurrentPaper() {
+  readingPaper = true; keys.left = false; keys.right = false;
+  const c = cases[caseIdx];
+  document.getElementById('j-header').innerText = `EXPEDIENTE JUDICIAL ${caseIdx + 1} / 10`;
+  document.getElementById('j-name').innerHTML = `<b>Acusado:</b> ${c.name}`;
+  document.getElementById('j-crime').innerHTML = `<b>Cargo:</b> ${c.crime}`;
+  document.getElementById('j-proof').innerHTML = `<b>Evidencia:</b> ${c.proof}`;
+  document.getElementById('judge-ui').style.display = 'flex';
+}
+
+function verdict(choice) {
+  if (choice === cases[caseIdx].fair) justiceScore++;
+  caseIdx++;
+  readingPaper = false;
+  document.getElementById('judge-ui').style.display = 'none';
+  if (caseIdx < cases.length) {
+    msg.innerText = `Sentencia dictada. Toca USAR en el estrado para revisar el expediente ${caseIdx + 1}/10.`;
+  } else if (justiceScore >= 8) {
+    escaped = true;
+    msg.innerText = `FINAL 1, EL NUEVO JUEZ: ${justiceScore}/10. El tribunal es tuyo. Toca USAR para jugar otra vez.`;
+  } else if (justiceScore >= 5) {
+    room = 'outside'; escaped = true; camX = 0; player.x = 30; player.y = getWorld().floorY - player.h;
+    msg.innerText = `FINAL 2, LIBERTAD: ${justiceScore}/10. Vuelves con tu familia.`;
+  } else {
+    capturePlayer(`FINAL 3, CONDENADO: ${justiceScore}/10. Fuiste injusto y vuelves a prisión. Ve a la LITERA.`);
+  }
+}
+
+// ===== MEGA MÁXIMA SEGURIDAD =====
+let capturas = 0, condena = 20, chips = [], maxGuard = null;
+const MPLATS = [
+  { x: 0, up: 0, w: 150, safe: true }, { x: 200, up: 45, w: 60 }, { x: 320, up: 90, w: 50 }, { x: 430, up: 140, w: 50 }, { x: 540, up: 80, w: 50 },
+  { x: 660, up: 60, w: 140, safe: true }, { x: 1130, up: 80, w: 120, safe: true }, { x: 1230, up: 220, w: 70 },
+  { x: 1340, up: 80, w: 45 }, { x: 1450, up: 130, w: 45 }, { x: 1570, up: 110, w: 55, move: true },
+  { x: 1700, up: 70, w: 120, safe: true }, { x: 1990, up: 60, w: 210, safe: true },
+  { x: 2200, up: 60, w: 500 }, { x: 2700, up: 60, w: 120, safe: true }, { x: 2820, up: 60, w: 450 }, { x: 3270, up: 60, w: 130, safe: true }
+];
+const ANCHORS = [{ x: 900, up: 220 }, { x: 1050, up: 220 }, { x: 1200, up: 290 }, { x: 1900, up: 230 }];
+const SAWS = [{ x: 400, mid: 100, amp: 90 }, { x: 1420, mid: 120, amp: 100 }];
+let hasHook = false, grapple = null, checkpoint = { x: 30, up: 0 };
+const mx = p => p.move ? p.x + Math.sin(Date.now() / 800) * 30 : p.x;
+const sawUp = z => z.mid + Math.sin(Date.now() / 600) * z.amp;
+
+function robotCaught(reason) {
+  capturas++;
+  if (capturas < 3) { capturePlayer(`${reason} (Capturas: ${capturas}/3)`); return; }
+  capturas = 0; condena += 30;
+  room = 'max'; camX = 0; straitjacket = false; hasSpring = false; bullets = []; player.hp = 100;
+  hasHook = false; grapple = null; checkpoint = { x: 30, up: 0 }; respawnMax();
+  chips = [{ x: 455, up: 160 }, { x: 1265, up: 240 }, { x: 1597, up: 135 }];
+  msg.innerText = `MEGA MÁXIMA SEGURIDAD. Condena: ${condena} años. Junta 3 CHIPS. No toques las púas.`;
+}
+
+function respawnMax() {
+  player.x = checkpoint.x; player.y = canvas.height - 25 - checkpoint.up - player.h; player.vy = 0; grapple = null;
+}
+
+function useMax() {
+  const px = player.x + 10, up = canvas.height - 25 - player.y - player.h;
+  if (hasHook) {
+    const a = ANCHORS.find(a => (a.x - px) * facing > 20 && Math.hypot(a.x - px, a.up - up) < 230 && a.up > up);
+    if (a) { grapple = a; return; }
+  }
+  if (player.x > 3310 && !chips.length) openMinigame('max', 'HACKEAR PUERTA BLINDADA', 'Detén el pulso en la zona verde.');
+  else msg.innerText = player.x > 3310 ? `Te faltan ${chips.length} chips.` : (hasHook ? "Mira hacia un aro y toca USAR cerca de él." : "No llegas. Busca algo que te ayude.");
+}
+
+function updateMax(w) {
+  if (grapple) {
+    const dx = grapple.x - (player.x + 10), dy = (w.floorY - grapple.up) - (player.y + 22), d = Math.hypot(dx, dy);
+    if (d < 14) { grapple = null; player.vy = -8; }
+    else { player.x += dx / d * 9 - player.vx; player.y += dy / d * 9 - player.vy; player.vy = 0; player.grounded = false; }
+  }
+  camX = Math.max(0, Math.min(w.width - canvas.width, player.x - canvas.width * 0.4));
+  if (!grapple) MPLATS.forEach(p => {
+    const q = { x: mx(p), y: w.floorY - p.up, w: p.w };
+    checkPlat(q);
+    if (p.safe && player.grounded && Math.abs(player.y + player.h - q.y) < 1 && player.x + 16 > q.x && player.x + 4 < q.x + q.w) checkpoint = { x: q.x + 10, up: p.up };
+  });
+  if (!hasHook && Math.abs(player.x - 740) < 24 && player.grounded) { hasHook = true; msg.innerText = "¡ENCONTRASTE EL GANCHO! Mira hacia un aro y toca USAR."; }
+  chips = chips.filter(c => !(Math.abs(player.x + 10 - c.x) < 24 && Math.abs(player.y + 22 - (w.floorY - c.up)) < 36));
+  const t = Date.now();
+  if (DRONES.some(d => Math.abs(player.x + 10 - droneX(d, t)) < 20 && player.y + player.h > w.floorY - 88)) { respawnMax(); msg.innerText = "¡Te atrapó un dron! Sáltalo."; }
+  if (CLASERS.some((x, i) => laserOn(i) && player.x < x + 6 && player.x + 20 > x && player.y + player.h > w.floorY - 130)) { respawnMax(); msg.innerText = "¡Láser! Espera a que se apague."; }
+  const sawed = SAWS.some(z => Math.hypot(player.x + 10 - z.x, player.y + 22 - (w.floorY - sawUp(z))) < 26);
+  if (sawed || player.y + player.h >= w.floorY + 4) { respawnMax(); msg.innerText = sawed ? "¡La sierra! Vuelves al último punto seguro." : "¡Púas! Vuelves al último punto seguro."; }
+}
+
+const DRONES = [{ mid: 2480, amp: 90 }, { mid: 3020, amp: 80 }, { mid: 3180, amp: 50 }];
+const CLASERS = [2660, 2900];
+const droneX = (d, t) => d.mid + Math.sin(t / 900) * d.amp;
+const laserOn = i => Math.floor(Date.now() / 1300 + i) % 2 === 0;
+
+function drawMax(w) {
+  ctx.fillStyle = "#0b0f22"; ctx.fillRect(0, 0, w.width, canvas.height);
+  ctx.fillStyle = "#c9d1e0";
+  for (let x = 150; x < w.width; x += 16) { ctx.beginPath(); ctx.moveTo(x, w.floorY + 25); ctx.lineTo(x + 8, w.floorY + 8); ctx.lineTo(x + 16, w.floorY + 25); ctx.fill(); }
+  ctx.fillStyle = "#3d4a73"; MPLATS.forEach(p => ctx.fillRect(mx(p), w.floorY - p.up, p.w, p.up ? 10 : 25));
+  ctx.strokeStyle = "#ffcc00"; ctx.lineWidth = 3;
+  ANCHORS.forEach(a => { ctx.beginPath(); ctx.arc(a.x, w.floorY - a.up, 9, 0, 7); ctx.stroke(); });
+  if (grapple) { ctx.beginPath(); ctx.moveTo(player.x + 10, player.y + 18); ctx.lineTo(grapple.x, w.floorY - grapple.up); ctx.stroke(); }
+  ctx.lineWidth = 1;
+  ctx.fillStyle = "#1d2547"; ctx.fillRect(2200, w.floorY - 230, 1200, 30);
+  drawTag("PASILLOS DE AISLAMIENTO", 2500, w.floorY - 210, "#ff0055");
+  DRONES.forEach(d => { const x = droneX(d, Date.now()); ctx.fillStyle = "#ff0055"; ctx.fillRect(x - 12, w.floorY - 86, 24, 26); ctx.fillStyle = "#fff"; ctx.fillRect(x - 6, w.floorY - 80, 12, 5); });
+  CLASERS.forEach((x, i) => { ctx.fillStyle = laserOn(i) ? "#ff0055" : "#ff005522"; ctx.fillRect(x, w.floorY - 200, 6, 140); });
+  ctx.fillStyle = "#ff0055"; SAWS.forEach(z => { ctx.beginPath(); ctx.arc(z.x, w.floorY - sawUp(z), 16, 0, 7); ctx.fill(); });
+  chips.forEach(c => { ctx.fillStyle = "#ffee58"; ctx.fillRect(c.x - 7, w.floorY - c.up - 7, 14, 14); drawTag("CHIP", c.x, w.floorY - c.up - 14, "#ffee58"); });
+  if (!hasHook) drawTag("★ GANCHO", 750, w.floorY - 75, "#ffcc00");
+  ctx.fillStyle = chips.length ? "#444" : "#00ffcc"; ctx.fillRect(3350, w.floorY - 140, 30, 80);
+  drawTag(chips.length ? `FALTAN ${chips.length}` : "HACKEAR", 3360, w.floorY - 150, "#00ffcc");
+}
+
+let famI = 0;
+const FAMILY = [
+  "Mamá: ¡Volviste! Nunca dejamos de esperarte.",
+  "Tu hija: Para mí solo fue un momento... ¿por qué lloras?",
+  "Mamá: Sabíamos que eras inocente.",
+  "Tu hija: ¿Te quedas a cenar hoy?",
+  "Mamá: Ya estás en casa. (USAR: volver a empezar)"
+];
+
+// ===== MODO EXCAVAR =====
+const TS = 36, COLS = 40, ROWS = 11, TOP = 40;
+let D = null;
+
+function digMap() {
+  const g = [];
+  for (let y = 0; y < ROWS; y++) { g.push([]); for (let x = 0; x < COLS; x++) {
+    const r = Math.random();
+    g[y].push(r < 0.08 ? 'M' : r < 0.30 ? 'R' : r < 0.35 ? 'O' : 'T');
+  } }
+  g[0][0] = ' '; g[0][COLS - 1] = 'X'; g[5][12] = 'P';
+  // comprobar que hay camino
+  const seen = new Set(['0,0']), todo = [[0, 0]];
+  while (todo.length) { const [x, y] = todo.pop(); [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([a, b]) => {
+    const i = x + a, j = y + b;
+    if (i >= 0 && i < COLS && j >= 0 && j < ROWS && g[j][i] !== 'M' && !seen.has(i + ',' + j)) { seen.add(i + ',' + j); todo.push([i, j]); }
+  }); }
+  return seen.has((COLS - 1) + ',0') && seen.has('12,5') ? g : digMap();
+}
+
+function startDig() {
+  document.getElementById('intro').style.display = 'none';
+  room = 'dig'; started = true; camX = 0;
+  D = { g: digMap(), x: 0, y: 0, noise: 0, cd: 0, hits: {}, pick: false, gold: 0 };
+  placeDigger();
+  msg.innerText = "Cava hasta la SALIDA. ◀ ▶ lados, ▲ arriba, GOLPE abajo. Si haces mucho ruido, te atrapan.";
+}
+
+function placeDigger() { player.x = D.x * TS + 8; player.y = TOP + D.y * TS - 8; }
+
+function digStep(dx, dy) {
+  if (escaped || D.cd > 0) return;
+  const x = D.x + dx, y = D.y + dy;
+  if (x < 0 || x >= COLS || y < 0 || y >= ROWS) return;
+  const c = D.g[y][x]; D.cd = 12;
+  if (c === 'M') { msg.innerText = "Metal: rodéalo."; return; }
+  if (c === 'T' || c === 'O') { D.noise += 6; if (c === 'O') { D.gold++; msg.innerText = `¡Oro! Llevas ${D.gold}. USAR: soborno (3 de oro).`; } }
+  if (c === 'R') {
+    const k = x + ',' + y; D.hits[k] = (D.hits[k] || 0) + 1; D.noise += D.pick ? 7 : 12;
+    if (D.hits[k] < (D.pick ? 1 : 3)) return;
+  }
+  if (c === 'P') { D.pick = true; msg.innerText = "¡Encontraste el PICO! La roca se rompe de un golpe."; }
+  D.g[y][x] = c === 'X' ? 'X' : ' '; D.x = x; D.y = y; placeDigger();
+  if (c === 'X') { room = 'outside'; escaped = true; camX = 0; famI = 0; player.x = 30; player.y = canvas.height - 25 - player.h; }
+}
+
+function bribe() {
+  if (D.gold < 3) { msg.innerText = `Para sobornar necesitas 3 de oro (tienes ${D.gold}).`; return; }
+  D.gold -= 3; D.noise = 0; msg.innerText = "Sobornaste al guardia. Silencio total.";
+}
+
+function updateDig() {
+  if (D.cd > 0) D.cd--;
+  if (keys.left) digStep(-1, 0); else if (keys.right) digStep(1, 0);
+  if (room !== 'dig') return;
+  D.noise = Math.max(0, D.noise - 0.12);
+  if (D.noise >= 100) { startDig(); msg.innerText = "¡Los guardias te oyeron! Vuelves a tu celda."; }
+  camX = Math.max(0, Math.min(COLS * TS - canvas.width, player.x - canvas.width / 2));
+  document.getElementById('state-hud').innerText = `RUIDO ${Math.round(D.noise)}%`;
+}
+
+function drawDig() {
+  ctx.fillStyle = "#120c08"; ctx.fillRect(0, 0, COLS * TS, canvas.height);
+  const col = { T: "#6d4c2f", R: "#77777f", M: "#2f4050", O: "#6d4c2f", P: "#6d4c2f", ' ': "#2a1d12", X: "#00ffcc" };
+  D.g.forEach((row, y) => row.forEach((c, x) => {
+    ctx.fillStyle = col[c]; ctx.fillRect(x * TS + 1, TOP + y * TS + 1, TS - 2, TS - 2);
+    if (c === 'O' || c === 'P') { ctx.fillStyle = c === 'O' ? "#ffd600" : "#00e5ff"; ctx.fillRect(x * TS + 12, TOP + y * TS + 12, 12, 12); }
+  }));
+  drawTag("SALIDA", COLS * TS - 24, TOP - 8, "#00ffcc");
+  ctx.fillStyle = "#333"; ctx.fillRect(camX + 10, 8, 150, 8);
+  ctx.fillStyle = "#ff0055"; ctx.fillRect(camX + 10, 8, Math.min(150, D.noise * 1.5), 8);
+}
+
+// ===== MOTÍN FINAL =====
+let riot = null;
+
+function startRiot() {
+  const f = canvas.height - 25;
+  room = 'riot'; camX = 0; player.x = 30; player.y = f - player.h; player.hp = 100;
+  riot = { armed: false, shots: [], t: 0, boss: null,
+    allies: PEERS.map((p, i) => ({ x: 60 + i * 35, armed: false, cd: i * 15 })),
+    guards: [350, 430, 510, 590, 670].map(x => ({ x, y: f - 50, hp: 90, maxHp: 90, dir: -1, cd: 0, flash: 0, hitFlash: 0 })) };
+  msg.innerText = "¡MOTÍN! Derriba a los robots guardias y quítales las armas. GOLPE para atacar.";
+}
+
+function riotHit(t, dmg) {
+  if (t.hp <= 0) return;
+  t.hp -= dmg; t.flash = t.hitFlash = 6;
+  if (t.hp > 0 || t === riot.boss) return;
+  if (!riot.armed) { riot.armed = true; msg.innerText = "¡Tienes un rifle! GOLPE ahora dispara."; }
+  const a = riot.allies.find(a => !a.armed); if (a) a.armed = true;
+}
+
+function riotAttack() {
+  if (escaped || player.atkTimer > 0) return;
+  player.atkTimer = riot.armed ? 12 : 14;
+  if (riot.armed) riot.shots.push({ x: player.x + 10, y: player.y + 16, vx: facing * 8, dmg: 30, mine: true });
+  else riot.guards.forEach(g => { if (Math.abs(player.x + facing * 22 - g.x) < 40) riotHit(g, 30); });
+}
+
+function updateRiot() {
+  if (escaped) return;
+  const f = canvas.height - 25, R = riot; R.t++;
+  player.vx = keys.left ? -3.8 : keys.right ? 3.8 : 0;
+  walkCycle = player.vx ? walkCycle + 0.25 : 0;
+  player.x += player.vx; player.vy += gravity; player.y += player.vy; player.grounded = false;
+  player.x = Math.max(8, Math.min(772, player.x));
+  if (player.y + player.h >= f) { player.y = f - player.h; player.vy = 0; player.grounded = true; }
+  camX = Math.max(0, Math.min(800 - canvas.width, player.x - canvas.width / 2));
+  R.guards = R.guards.filter(g => g.hp > 0);
+  const targets = R.boss ? [R.boss] : R.guards;
+  R.allies.forEach(a => {
+    const t = targets[0]; if (!t) return;
+    const d = t.x - a.x;
+    if (Math.abs(d) > (a.armed ? 220 : 30)) a.x += Math.sign(d) * 1.2;
+    else if (a.cd-- <= 0) { a.cd = a.armed ? 50 : 40; if (a.armed) R.shots.push({ x: a.x + 10, y: f - 28, vx: Math.sign(d) * 8, dmg: 12 }); else riotHit(t, 15); }
+  });
+  R.guards.forEach(g => {
+    if (g.flash > 0) g.flash--;
+    g.hitFlash = g.flash;
+    const d = player.x - g.x;
+    g.dir = d < 0 ? -1 : 1;
+    if (Math.abs(d) > 24) g.x += Math.sign(d) * 0.7;
+    else if (g.cd-- <= 0 && player.y + player.h > f - 30) { g.cd = 50; player.hp -= 10; }
+  });
+  if (!R.guards.length && !R.boss) { R.boss = { x: 700, y: f - 50, hp: 900, maxHp: 900, dir: -1, hitFlash: 0 }; R.t = 0; msg.innerText = "¡EL COMANDANTE! Salta sus disparos y cuidado cuando embiste."; }
+  const b = R.boss;
+  if (b) {
+    if (b.hitFlash > 0) b.hitFlash--;
+    const charge = R.t % 300 > 240;
+    if (!charge) b.dir = player.x < b.x ? -1 : 1;
+    b.x = Math.max(20, Math.min(750, b.x + b.dir * (charge ? 4.5 : 0.5)));
+    if (!charge && R.t % 75 === 0) R.shots.push({ x: b.x, y: f - 22, vx: b.dir * 5, boss: true });
+    if (Math.abs(player.x - b.x) < 24 && player.y + player.h > f - 40 && R.t % 20 === 0) player.hp -= 15;
+  }
+  R.shots = R.shots.filter(s => {
+    s.x += s.vx;
+    if (s.boss) { if (Math.abs(s.x - player.x - 10) < 10 && s.y > player.y && s.y < player.y + player.h) { player.hp -= 15; return false; } }
+    else { const t = targets.find(t => t.hp > 0 && Math.abs(s.x - t.x - 10) < 14 && s.y > f - 55); if (t) { riotHit(t, s.dmg); return false; } }
+    return s.x > -20 && s.x < 820;
+  });
+  document.getElementById('hp-bar').innerText = `HP: ${Math.max(0, player.hp)}%`;
+  if (player.hp <= 0) { capturePlayer("Aplastaron el motín. La puerta se cerró: vuelve al ducto."); return; }
+  if (b && b.hp <= 0) { room = 'outside'; escaped = true; camX = 0; famI = 0; player.x = 30; player.y = f - player.h; }
+}
+
+function drawRiot() {
+  const f = canvas.height - 25;
+  ctx.fillStyle = "#24140f"; ctx.fillRect(0, 0, 800, canvas.height);
+  ctx.fillStyle = "#4a3a30"; ctx.fillRect(0, f, 800, 25);
+  riot.allies.forEach(a => { drawPerson(a.x, f - 44, 20, 44, "#ff9800", "#8bc34a", "#222", 1, a.x / 6); if (a.armed) { ctx.fillStyle = "#ddd"; ctx.fillRect(a.x + 12, f - 28, 18, 4); } });
+  riot.guards.forEach(g => drawRobot(g));
+  if (riot.armed) { ctx.fillStyle = "#ddd"; ctx.fillRect(player.x + (facing === 1 ? 12 : -10), player.y + 16, 18, 4); }
+  if (riot.boss) { drawRobot(riot.boss, true); drawTag(`COMANDANTE ${Math.max(0, riot.boss.hp)}`, riot.boss.x + 10, f - 75, "#ff5252"); }
+  riot.shots.forEach(s => { ctx.fillStyle = s.boss ? "#ff0055" : "#ffee58"; ctx.fillRect(s.x, s.y, 9, 4); });
+}
+
+function capturePlayer(reason) {
+  doorOpen = false; PEERS.forEach(p => p.ok = false);
+  boss.hp = boss.maxHp; boss.x = 260;
+  alarma(reason);
+  const w = getWorld();
+  room = 'cell'; camX = 0; player.x = 40; player.y = w.floorY - player.h; player.hp = 100;
+  straitjacket = true; hasSpring = false; yardOpen = false; yardTimer = 0; bullets = [];
+  msg.innerText = reason;
+}
+
+function bindBtn(id, onDown, onUp) {
+  const el = document.getElementById(id);
+  el.addEventListener('touchstart', (e) => { e.preventDefault(); onDown(); });
+  el.addEventListener('touchend', (e) => { e.preventDefault(); if(onUp) onUp(); });
+  el.addEventListener('mousedown', onDown);
+  el.addEventListener('mouseup', () => { if(onUp) onUp(); });
+}
+bindBtn('left', () => { keys.left = true; facing = -1; }, () => keys.left = false);
+bindBtn('right', () => { keys.right = true; facing = 1; }, () => keys.right = false);
+bindBtn('jump', () => {
+  if (straitjacket) { msg.innerText = "¡No puedes saltar con la camisa de fuerza!"; return; }
+  if (player.grounded && !escaped && started && !mgActive && !readingPaper) { player.vy = -11.6; player.grounded = false; }
+});
+bindBtn('act', interact);
+bindBtn('atk', () => { firing = true; attack(); }, () => firing = false);
+['touchcancel', 'mouseleave'].forEach(e => document.getElementById('atk').addEventListener(e, () => firing = false));
+document.getElementById('btn-zombies').addEventListener('click', startZombies);
+document.getElementById('btn-dig').addEventListener('click', startDig);
+['touchstart', 'mousedown'].forEach(e => document.getElementById('jump').addEventListener(e, ev => { ev.preventDefault(); if (room === 'dig') digStep(0, -1); }));
+
+function attack() {
+  if (room === 'arena') return;
+  if (room === 'dig') { digStep(0, 1); return; }
+  if (room === 'riot') { riotAttack(); return; }
+  if (!started || escaped || mgActive || readingPaper || player.atkTimer > 0) return;
+  if (straitjacket) { msg.innerText = "¡Tienes los brazos atados!"; return; }
+  player.atkTimer = 14;
+  if (room === 'corridor') {
+    robots.forEach(r => {
+      if (r.hp > 0 && Math.abs((player.x + facing * 22) - r.x) < 42 && Math.abs(player.y - r.y) < 45) {
+        r.hp -= 25; r.hitFlash = 8; r.x += facing * 10;
+        if (r.hp <= 0) {
+          if (r.dropsCard && !hasKeycard) { keycardDrop = { x: r.x + 8, y: getWorld().floorY - 14 }; msg.innerText = "¡El Patrullero soltó la TARJETA DE ACCESO! Recógela."; }
+          else msg.innerText = "¡Robot eliminado!";
+        } else msg.innerText = `¡Golpe al robot! HP: ${r.hp}`;
+      }
+    });
+    turrets.forEach(t => {
+      if (t.hp > 0 && Math.abs((player.x + facing * 20) - t.x) < 45 && player.y < 110) {
+        t.hp -= 25; t.hitFlash = 8; msg.innerText = t.hp <= 0 ? "¡Torreta destruida!" : `¡Golpe a torreta! HP: ${t.hp}`;
+      }
+    });
+  } else if (room === 'boss') {
+    if (boss.hp > 0 && Math.abs((player.x + facing * 24) - boss.x) < 48 && Math.abs(player.y - boss.y) < 55) {
+      boss.hp -= 22; boss.hitFlash = 8; boss.x += facing * 12;
+      if (boss.hp <= 0) {
+        msg.innerText = "¡ALCAIDE DERROTADO! Entrando a la Sala del Tribunal...";
+        setTimeout(enterCourtroom, 1100);
+      } else msg.innerText = `¡Golpe al Alcaide! Salud del Jefe: ${boss.hp}`;
+    }
+  }
+}
+
+
+
+function interact() {
+  if (!started || mgActive || readingPaper) return;
+  if (escaped) {
+    if (room === 'outside' && famI < FAMILY.length - 1) famI++;
+    else location.reload();
+    return;
+  }
+  if (room === 'arena') { buyZombie(); return; }
+  if (room === 'dig') { bribe(); return; }
+  if (room === 'max') { useMax(); return; }
+  const w = getWorld(), px = player.x + player.w / 2, py = player.y + player.h / 2;
+
+  if (straitjacket) {
+    if (hasSpring) openMinigame('unlock', 'LIBERAR CAMISA DE FUERZA', 'Detén el pulso en la zona verde para abrir el candado.');
+    else if (room === 'cell' && Math.abs(px - (w.bed.x + 31)) < 48) openMinigame('spring', 'ARRANCAR RESORTE DE LA CAMA', 'Mantén el pulso firme para sacar un resorte.');
+    else msg.innerText = "¡Camisa de fuerza puesta! Ve a la LITERA y toca USAR.";
+    return;
+  }
+
+  if (room === 'courtroom') {
+    if (Math.abs(px - (w.desk.x + 21)) < 50) openCurrentPaper();
+    else msg.innerText = "Acércate al ESTRADO CON PAPELES y toca USAR para leer el expediente.";
+    return;
+  }
+
+  if (room === 'cell') {
+    if (Math.abs(px - (w.clock.x + 14)) < 38) {
+      if (!yardOpen) { yardTimer += 45; msg.innerText = "Acelerando reloj hasta la Hora del Patio..."; }
+      else msg.innerText = "¡ES HORA DEL PATIO! Ve a la puerta derecha y toca USAR.";
+    } else if (Math.abs(px - (w.vent.x + 22)) < 45 && Math.abs(py - (w.vent.y + 19)) < 45) {
+      room = 'duct'; doorOpen = false; player.x = 28; player.y = w.floorY - 30 - player.h; camX = 0;
+      msg.innerText = "¡Ruta 1: Escala el ducto hasta el núcleo!";
+    } else if (Math.abs(px - (w.door.x + 19)) < 45) {
+      if (doorOpen) { room = 'corridor'; player.x = 30; player.y = w.floorY - player.h; initComplex(); msg.innerText = "Complejo de Seguridad. Busca la TARJETA o explora lo más alto."; }
+      else if (yardOpen) { room = 'yard'; player.x = 40; player.y = w.floorY - player.h; initYard(); msg.innerText = "RECREO: Los robots están inactivos hasta que cortes la CAJA DE LUZ."; }
+      else msg.innerText = "Cerrada. Sabotea el núcleo o espera la HORA DEL PATIO en el reloj.";
+    }
+  } else if (room === 'duct') {
+    if (Math.abs(px - (w.exitVent.x + 20)) < 45 && Math.abs(py - (w.exitVent.y + 20)) < 45) {
+      room = 'cell'; camX = 0; player.x = canvas.width * 0.41; player.y = w.floorY - 125;
+      msg.innerText = doorOpen ? "¡Puerta abierta! Ve a la SALIDA." : "Regresaste a la celda.";
+    } else if (Math.abs(px - (w.core.x + 17)) < 45 && Math.abs(py - (w.core.y + 22)) < 50) {
+      if (!doorOpen) { doorOpen = true; msg.innerText = "¡NÚCLEO DESTRUIDO! Baja con cuidado hasta la celda."; }
+    }
+  } else if (room === 'yard') {
+    const peer = PEERS.find(p => Math.abs(px - (p.x + 10)) < 30 && player.grounded);
+    if (peer) {
+      const nuevo = !peer.ok; peer.ok = true;
+      const n = PEERS.filter(p => p.ok).length;
+      if (n === PEERS.length) { startRiot(); return; }
+      msg.innerText = `${peer.n}: ${peer.t[peer.i++ % peer.t.length]}${nuevo ? (peer.n === "El Mudo" ? ` (levanta el puño: se une) (${n}/4)` : ` ¡Me uno al motín! (${n}/4)`) : ""}`; return;
+    }
+    if (Math.abs(px - (w.fuseBox.x + 16)) < 42) {
+      if (!powerCut) { powerCut = true; msg.innerText = "¡APAGÓN! Robots activados con visión corta. ¡Salta sobre ellos y huye!"; }
+    } else if (Math.abs(px - (w.wallExit.x + 22)) < 48 && player.y + player.h <= w.floorY - 165) {
+      if (powerCut) { room = 'outside'; escaped = true; camX = 0; player.x = 30; player.y = w.floorY - player.h; msg.innerText = `¡ESCAPASTE EN EL APAGÓN (${extMs.toFixed(2)} ms)! ¡Tu familia te recibe!`; }
+      else msg.innerText = "¡Cerca electrificada! Corta primero la CAJA DE LUZ en el centro.";
+    }
+  } else if (room === 'corridor') {
+    let nearCell = false;
+    inmates.forEach(m => {
+      if (!m.freed && m.hp > 0 && Math.abs(px - (m.cellX + 25)) < 45 && Math.abs(py - (m.cellY - 40)) < 50) {
+        nearCell = true;
+        if (!hasKeycard) msg.innerText = "Celda bloqueada. Necesitas la TARJETA DE ACCESO.";
+        else { m.freed = true; msg.innerText = `¡Liberaste al ${m.name}!`; }
+      }
+    });
+    if (!nearCell && Math.abs(px - (w.exitGate.x + 22)) < 50 && py > w.floorY - 100) {
+      const aliveRobots = robots.filter(r => r.hp > 0).length;
+      if (aliveRobots > 0) msg.innerText = `¡Quedan ${aliveRobots} Robots bloqueando la salida!`;
+      else { room = 'outside'; escaped = true; camX = 0; player.x = 30; player.y = w.floorY - player.h; msg.innerText = `¡LIBRE EN ${extMs.toFixed(2)} ms! ¡Tu familia te abraza!`; }
+    }
+  }
+}
+
+function checkPlat(p) {
+  if (player.vy >= 0 && player.x + player.w - 4 > p.x && player.x + 4 < p.x + p.w &&
+      player.y + player.h >= p.y && player.y + player.h <= p.y + 16) {
+    player.y = p.y - player.h; player.vy = 0; player.grounded = true;
+  }
+}
+
+function update() {
+  if (paused) return;
+  if (!started || readingPaper) return;
+  if (mgActive) {
+    mgPos += mgDir * 4.5;
+    if (mgPos >= 272) mgDir = -1;
+    if (mgPos <= 0) mgDir = 1;
+    document.getElementById('pulse-cursor').style.left = mgPos + 'px';
+    return;
+  }
+  if (player.atkTimer > 0) player.atkTimer--;
+  if (room === 'arena') { updateZombies(); return; }
+  if (room === 'dig') { updateDig(); return; }
+  if (room === 'riot') { updateRiot(); return; }
+
+  if (!escaped && room !== 'courtroom') {
+    extMs += 0.002;
+    document.getElementById('t-ext').innerText = `EXT: ${extMs.toFixed(3)} ms`;
+    document.getElementById('t-int').innerText = `INT: ${Math.floor(extMs * 1000).toLocaleString()} Años`;
+    if (room === 'cell' && !straitjacket && !yardOpen) {
+      yardTimer++;
+      if (yardTimer >= 350) { yardOpen = true; msg.innerText = "¡HORA DEL PATIO! Ve a la puerta de la celda."; }
+    }
+  }
+  document.getElementById('hp-bar').innerText = `HP: ${Math.max(0, player.hp)}%`;
+  document.getElementById('state-hud').innerText = room === 'courtroom' ? `JUEZ (${caseIdx}/10)` : (straitjacket ? (hasSpring ? "CAMISA + RESORTE" : "CAMISA FUERZA") : (hasKeycard ? "TARJETA: SÍ" : (yardOpen ? "PATIO ABIERTO" : "NORMAL")));
+
+  const w = getWorld(), spd = straitjacket ? 2.1 : 3.8;
+  if (keys.left) { player.vx = -spd; walkCycle += 0.25; }
+  else if (keys.right) { player.vx = spd; walkCycle += 0.25; }
+  else { player.vx = 0; walkCycle = 0; }
+
+  player.x += player.vx;
+  if (player.x < 8) player.x = 8;
+
+  // Muro falso secreto en lo alto del corredor
+  if (room === 'corridor' && player.y < w.floorY - 170 && player.x > 1365) {
+    room = 'boss'; camX = 0; player.x = 35; player.y = w.floorY - player.h; player.hp = 100; bullets = [];
+    boss = { x: canvas.width - 75, y: w.floorY - 58, hp: 220, maxHp: 220, dir: -1, cd: 30, hitFlash: 0 };
+    msg.innerText = "¡DESCUBRISTE LA CÁMARA SECRETA DEL ALCAIDE! Véncelo para ser Juez.";
+    return;
+  }
+
+  if (player.x + player.w > w.width - 8) player.x = w.width - player.w - 8;
+
+  player.vy += gravity; player.y += player.vy; player.grounded = false;
+
+  if (room === 'cell' || room === 'outside' || room === 'courtroom') {
+    camX = 0;
+    if (player.y + player.h >= w.floorY) { player.y = w.floorY - player.h; player.vy = 0; player.grounded = true; }
+    if (room === 'cell') checkPlat(w.plat);
+  } else if (room === 'duct') {
+    camX = Math.max(0, Math.min(w.width - canvas.width, player.x - canvas.width * 0.35));
+    checkPlat(w.startPlat); checkPlat(w.endPlat); w.plats.forEach(checkPlat);
+    if (player.y + player.h >= w.floorY + 10) { doorOpen = false; player.x = 28; player.y = w.startPlat.y - player.h; msg.innerText = "¡Caíste al abismo! Núcleo reiniciado."; }
+    lasers.forEach(l => {
+      l.yOffset += l.dir * l.speed;
+      if (l.yOffset > 215) l.dir = -1;
+      if (l.yOffset < 10) l.dir = 1;
+      const ly = w.floorY - l.h - l.yOffset;
+      if (player.x + player.w - 4 > l.x && player.x + 4 < l.x + 6 && player.y + player.h > ly && player.y < ly + l.h) {
+        doorOpen = false; player.x = 28; player.y = w.startPlat.y - player.h; msg.innerText = "¡Láser mortal! Núcleo reiniciado.";
+      }
+    });
+  } else if (room === 'max') {
+    updateMax(w);
+  } else if (room === 'yard') {
+    camX = Math.max(0, Math.min(w.width - canvas.width, player.x - canvas.width * 0.35));
+    if (player.y + player.h >= w.floorY) { player.y = w.floorY - player.h; player.vy = 0; player.grounded = true; }
+    YPLATS.forEach(p => checkPlat({ x: platX(p), y: w.floorY - p.up, w: p.w }));
+    if (player.y + player.h >= w.floorY && player.x > 930) { player.x = 820; msg.innerText = "¡Suelo electrificado! Cruza por las plataformas."; }
+    if (powerCut) {
+      yardGuards.forEach(g => {
+        g.x += g.dir * g.speed;
+        if (g.x >= g.maxX) g.dir = -1;
+        if (g.x <= g.minX) g.dir = 1;
+        const vision = 52;
+        const inFront = (g.dir === 1 && player.x > g.x && player.x - g.x < vision) || (g.dir === -1 && player.x < g.x && g.x - player.x < vision);
+        if (inFront && player.y + player.h > g.y + 10) robotCaught("¡TE DETECTARON EN LA OSCURIDAD! Te pusieron camisa de fuerza.");
+      });
+    }
+  } else if (room === 'boss') {
+    camX = 0;
+    if (player.y + player.h >= w.floorY) { player.y = w.floorY - player.h; player.vy = 0; player.grounded = true; }
+    if (boss.hp > 0) {
+      if (boss.hitFlash > 0) boss.hitFlash--;
+      if (boss.cd > 0) boss.cd--;
+      boss.dir = player.x < boss.x ? -1 : 1;
+      if (Math.abs(player.x - boss.x) > 55) boss.x += boss.dir * 1.4;
+      if (boss.cd === 0) {
+        bullets.push({ x: boss.x + (boss.dir === 1 ? 26 : -6), y: boss.y + 20, vx: boss.dir * 4.8, vy: 0 });
+        bullets.push({ x: boss.x + (boss.dir === 1 ? 26 : -6), y: boss.y + 38, vx: boss.dir * 4.2, vy: -0.6 });
+        boss.cd = 75;
+      }
+    }
+    for (let i = bullets.length - 1; i >= 0; i--) {
+      const b = bullets[i]; b.x += b.vx; b.y += (b.vy || 0);
+      if (b.x < 0 || b.x > w.width) { bullets.splice(i, 1); continue; }
+      if (b.x > player.x && b.x < player.x + player.w && b.y > player.y && b.y < player.y + player.h) {
+        player.hp -= 20; bullets.splice(i, 1);
+        if (player.hp <= 0) { robotCaught("¡EL ALCAIDE TE VENCIÓ! Despiertas en tu celda con camisa de fuerza."); break; }
+      }
+    }
+  } else if (room === 'corridor') {
+    camX = Math.max(0, Math.min(w.width - canvas.width, player.x - canvas.width * 0.35));
+    w.plats.forEach(checkPlat);
+    const overPit = (player.x + player.w - 6 > w.pit.x && player.x + 6 < w.pit.x + w.pit.w);
+    if (!overPit && player.y + player.h >= w.floorY) { player.y = w.floorY - player.h; player.vy = 0; player.grounded = true; }
+    else if (overPit && player.y + player.h >= w.floorY + 12) { capturePlayer("¡CAÍSTE AL FOSO! Te pusieron camisa de fuerza."); return; }
+
+    if (keycardDrop && Math.abs(player.x - keycardDrop.x) < 28) { hasKeycard = true; keycardDrop = null; msg.innerText = "¡TARJETA OBTENIDA!"; }
+
+    inmates.forEach(m => {
+      if (!m.freed || m.hp <= 0) return;
+      if (m.hitFlash > 0) m.hitFlash--;
+      if (m.cd > 0) m.cd--;
+      if (m.y < w.floorY - 44) m.y = Math.min(w.floorY - 44, m.y + 4);
+      const targetRobot = robots.find(r => r.hp > 0 && r.y > w.floorY - 70);
+if (targetRobot) {
+let nextX = m.x + (targetRobot.x > m.x ? 2.5 : -2.5);
+if (nextX + 18 > w.pit.x && nextX < w.pit.x + w.pit.w) nextX = targetRobot.x > m.x ? w.pit.x + w.pit.w + 2 : w.pit.x - 20;
+if (Math.abs(targetRobot.x - m.x) > 26) { m.x = nextX; m.cycle += 0.22; }
+else if (m.cd === 0) { targetRobot.hp -= 10; targetRobot.hitFlash = 5; m.cd = 38; }
+}
+});
+
+turrets.forEach(t => {
+if (t.hp <= 0) return;
+if (t.hitFlash > 0) t.hitFlash--;
+if (t.cd > 0) t.cd--;
+if (Math.abs(player.x - t.x) < 260 && t.cd === 0) {
+const angle = Math.atan2((player.y + 15) - t.y, player.x - t.x);
+bullets.push({ x: t.x, y: t.y + 12, vx: Math.cos(angle) * 3.8, vy: Math.sin(angle) * 3.8 });
+t.cd = 95;
+}
+});
+
+robots.forEach(r => {
+if (r.hp <= 0) return;
+if (r.hitFlash > 0) r.hitFlash--;
+if (r.cd > 0) r.cd--;
+let target = player;
+inmates.forEach(m => { if (m.freed && m.hp > 0 && Math.abs(m.y - r.y) < 30 && Math.abs(m.x - r.x) < Math.abs(target.x - r.x)) target = m; });
+const dist = Math.abs(target.x - r.x);
+if (dist < 290 && Math.abs(target.y - r.y) < 85) {
+r.dir = target.x < r.x ? -1 : 1;
+if (dist > 60) { const nx = r.x + r.dir * 1.1; if (nx >= r.minX && nx <= r.maxX) r.x = nx; }
+if (r.cd === 0) { bullets.push({ x: r.x + (r.dir === 1 ? 22 : -6), y: r.y + 22, vx: r.dir * 4.4, vy: 0 }); r.cd = 75; }
+}
+});
+
+for (let i = bullets.length - 1; i >= 0; i--) {
+const b = bullets[i]; b.x += b.vx; b.y += (b.vy || 0);
+if (b.x < 0 || b.x > w.width || b.y > w.floorY) { bullets.splice(i, 1); continue; }
+if (b.x > player.x && b.x < player.x + player.w && b.y > player.y && b.y < player.y + player.h) {
+player.hp -= 18; bullets.splice(i, 1);
+if (player.hp <= 0) { robotCaught("¡TE DERROTARON! Despiertas en tu celda con camisa de fuerza."); break; }
+continue;
+}
+for (let m of inmates) {
+if (m.freed && m.hp > 0 && b.x > m.x && b.x < m.x + 20 && b.y > m.y && b.y < m.y + 44) {
+m.hp -= 20; m.hitFlash = 6; bullets.splice(i, 1); break;
+}
+}
+}
+}
+}
+
+function drawTag(text, x, y, color = "#aaa") { ctx.font = "bold 10px monospace"; ctx.textAlign = "center"; ctx.fillStyle = color; ctx.fillText(text, x, y); }
+
+function drawPerson(x, y, w, h, shirt, pants, hair, dir, cycle, punching = false, flash = false, bound = false) {
+const cx = x + w / 2, swing = Math.sin(cycle) * 5;
+ctx.strokeStyle = flash ? "#fff" : pants; ctx.lineWidth = 4; ctx.beginPath();
+ctx.moveTo(cx - 3, y + h * 0.62); ctx.lineTo(cx - 3 - swing, y + h);
+ctx.moveTo(cx + 3, y + h * 0.62); ctx.lineTo(cx + 3 + swing, y + h); ctx.stroke();
+ctx.fillStyle = flash ? "#fff" : (bound ? "#e0e0e0" : shirt); ctx.fillRect(cx - 7, y + h * 0.28, 14, h * 0.36);
+if (bound) { ctx.strokeStyle = "#555"; ctx.lineWidth = 2; ctx.strokeRect(cx - 7, y + h * 0.36, 14, 8); }
+else {
+ctx.strokeStyle = "#ffaa77"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(cx, y + h * 0.33);
+if (punching) ctx.lineTo(cx + dir * 18, y + h * 0.33); else ctx.lineTo(cx + swing * 0.8, y + h * 0.58);
+ctx.stroke();
+}
+ctx.fillStyle = "#ffaa77"; ctx.beginPath(); ctx.arc(cx, y + h * 0.16, w * 0.28, 0, Math.PI * 2); ctx.fill();
+ctx.fillStyle = hair; ctx.fillRect(cx - 5, y + 1, 10, 4);
+ctx.fillStyle = "#000"; ctx.fillRect(dir === 1 ? cx + 2 : cx - 4, y + h * 0.14, 2, 2);
+}
+
+function drawRobot(r, isBoss = false) {
+if (r.hp <= 0) return;
+const x = r.x, y = r.y, sc = isBoss ? 1.2 : 1;
+ctx.fillStyle = r.hitFlash > 0 ? "#fff" : (isBoss ? "#880e4f" : "#37474f");
+ctx.fillRect(x, y + 14 * sc, 24 * sc, 24 * sc);
+ctx.fillStyle = "#1c313a";
+ctx.fillRect(x + 3 * sc, y + 38 * sc, 6 * sc, 12 * sc); ctx.fillRect(x + 15 * sc, y + 38 * sc, 6 * sc, 12 * sc);
+ctx.fillRect(x + 3 * sc, y, 18 * sc, 13 * sc);
+ctx.fillStyle = r.dropsCard ? "#ffcc00" : "#ff0055";
+ctx.fillRect(r.dir === 1 ? x + 12 * sc : x + 4 * sc, y + 4 * sc, 6 * sc, 3 * sc);
+ctx.fillStyle = "#400"; ctx.fillRect(x - 3, y - 10, 30 * sc, 4);
+ctx.fillStyle = "#ff0055"; ctx.fillRect(x - 3, y - 10, 30 * sc * (r.hp / r.maxHp), 4);
+}
+function draw() {
+ctx.clearRect(0, 0, canvas.width, canvas.height);
+const w = getWorld(); ctx.save(); ctx.translate(-camX, 0);
+if (room === 'cell') {
+ctx.fillStyle = "#0d1117"; ctx.fillRect(0, 0, w.width, canvas.height);
+ctx.fillStyle = "#1f242d"; ctx.fillRect(0, w.floorY, w.width, 25);
+ctx.fillStyle = "#30363d"; ctx.fillRect(w.bed.x, w.bed.y, w.bed.w, w.bed.h);
+drawTag(straitjacket ? "USAR: RESORTE" : "LITERA", w.bed.x + w.bed.w / 2, w.bed.y - 6, straitjacket ? "#ffcc00" : "#aaa");
+ctx.fillStyle = yardOpen ? "#00ffcc44" : "#222"; ctx.fillRect(w.clock.x, w.clock.y, w.clock.w, w.clock.h);
+ctx.strokeStyle = "#ffcc00"; ctx.strokeRect(w.clock.x, w.clock.y, w.clock.w, w.clock.h);
+drawTag(yardOpen ? "PATIO!" : "RELOJ", w.clock.x + 14, w.clock.y - 6, "#ffcc00");
+ctx.fillStyle = "#00ffcc66"; ctx.fillRect(w.plat.x, w.plat.y, w.plat.w, w.plat.h);
+ctx.fillStyle = "#21262d"; ctx.fillRect(w.vent.x, w.vent.y, w.vent.w, w.vent.h);
+ctx.strokeStyle = "#00ffcc"; ctx.strokeRect(w.vent.x, w.vent.y, w.vent.w, w.vent.h);
+drawTag("DUCTO", w.vent.x + w.vent.w / 2, w.vent.y - 6, "#00ffcc");
+const open = doorOpen || yardOpen;
+ctx.fillStyle = open ? "rgba(0, 255, 204, 0.2)" : "rgba(255, 0, 85, 0.25)";
+ctx.fillRect(w.door.x, w.door.y, w.door.w, w.door.h);
+ctx.strokeStyle = open ? "#00ffcc" : "#ff0055"; ctx.strokeRect(w.door.x, w.door.y, w.door.w, w.door.h);
+drawTag(doorOpen ? "LIBRE" : (yardOpen ? "PATIO" : "SALIDA"), w.door.x + w.door.w / 2, w.door.y - 6, open ? "#00ffcc" : "#ff0055");
+} else if (room === 'duct') {
+ctx.fillStyle = "#12141a"; ctx.fillRect(0, 0, w.width, canvas.height);
+ctx.fillStyle = "#ff003344"; ctx.fillRect(0, w.floorY + 5, w.width, 20);
+ctx.fillStyle = "#2b303a"; ctx.fillRect(w.startPlat.x, w.startPlat.y, w.startPlat.w, w.startPlat.h); ctx.fillRect(w.endPlat.x, w.endPlat.y, w.endPlat.w, w.endPlat.h);
+ctx.fillStyle = "#00ffcc88"; w.plats.forEach(p => ctx.fillRect(p.x, p.y, p.w, p.h));
+ctx.strokeStyle = "#00ffcc"; ctx.strokeRect(w.exitVent.x, w.exitVent.y, w.exitVent.w, w.exitVent.h); drawTag("CELDA", w.exitVent.x + 20, w.exitVent.y - 6, "#00ffcc");
+ctx.fillStyle = doorOpen ? "#444" : "#ffcc00"; ctx.fillRect(w.core.x, w.core.y, w.core.w, w.core.h); drawTag("NÚCLEO", w.core.x + 17, w.core.y - 6, "#ffcc00");
+lasers.forEach(l => { const ly = w.floorY - l.h - l.yOffset; ctx.fillStyle = "#ff0055"; ctx.fillRect(l.x, ly, 6, l.h); });
+} else if (room === 'riot') {
+drawRiot();
+} else if (room === 'dig') {
+drawDig();
+} else if (room === 'max') {
+drawMax(w);
+} else if (room === 'yard') {
+ctx.fillStyle = powerCut ? "#050608" : "#182230"; ctx.fillRect(0, 0, w.width, canvas.height);
+ctx.fillStyle = "#2b333e"; ctx.fillRect(0, w.floorY, w.width, 25);
+ctx.fillStyle = "#ffee58"; ctx.fillRect(930, w.floorY, 370, 5);
+YPLATS.forEach(p => { ctx.fillStyle = p.move ? "#29b6f6" : "#00ffcc88"; ctx.fillRect(platX(p), w.floorY - p.up, p.w, 10); });
+PEERS.forEach(p => { drawPerson(p.x, w.floorY - 44, 20, 44, "#ff9800", "#5d4037", "#222", 1, 0); drawTag(p.n, p.x + 10, w.floorY - 54, "#ffcc00"); });
+drawTag(powerCut ? "¡APAGÓN! ROBOTS ACTIVOS (SALTA SOBRE ELLOS)" : "RECREO: ROBOTS APAGADOS. CORTA LA CAJA DE LUZ.", 260, 28, powerCut ? "#ff0055" : "#00ffcc");
+ctx.fillStyle = powerCut ? "#333" : "#ffcc00"; ctx.fillRect(w.fuseBox.x, w.fuseBox.y, w.fuseBox.w, w.fuseBox.h);
+drawTag("CAJA LUZ", w.fuseBox.x + 16, w.fuseBox.y - 6, "#ffcc00");
+yardGuards.forEach(g => {
+drawRobot(g);
+if (powerCut) { ctx.fillStyle = "rgba(255,0,85,0.28)"; ctx.fillRect(g.dir === 1 ? g.x + 24 : g.x - 52, w.floorY - 40, 52, 40); }
+else drawTag("INACTIVO", g.x + 12, g.y - 16, "#888");
+});
+ctx.fillStyle = powerCut ? "rgba(0,255,204,0.3)" : "rgba(255,0,85,0.3)";
+ctx.fillRect(w.wallExit.x, w.wallExit.y, w.wallExit.w, w.wallExit.h);
+drawTag(powerCut ? "ESCAPAR" : "ELECTRIFICADO", w.wallExit.x + 22, w.wallExit.y - 8, powerCut ? "#00ffcc" : "#ff0055");
+} else if (room === 'corridor') {
+ctx.fillStyle = "#0c0f17"; ctx.fillRect(0, 0, w.width, canvas.height);
+ctx.fillStyle = "#1f2633"; ctx.fillRect(0, w.floorY, w.pit.x, 25); ctx.fillRect(w.pit.x + w.pit.w, w.floorY, w.width - (w.pit.x + w.pit.w), 25);
+ctx.fillStyle = "#ff003355"; ctx.fillRect(w.pit.x, w.floorY + 6, w.pit.w, 19);
+ctx.fillStyle = "#00ffcc77"; w.plats.forEach(p => ctx.fillRect(p.x, p.y, p.w, p.h));
+// Pared falsa arriba a la derecha (sin etiqueta para que sea secreto)
+ctx.fillStyle = "#161b26"; ctx.fillRect(1380, w.floorY - 245, 20, 60);
+turrets.forEach(t => { if (t.hp > 0) { ctx.fillStyle = t.hitFlash > 0 ? "#fff" : "#ff0055"; ctx.fillRect(t.x - 10, 0, 20, 16); } });
+inmates.forEach(m => {
+ctx.strokeStyle = m.freed ? "#00ffcc" : (hasKeycard ? "#ffcc00" : "#ff0055"); ctx.strokeRect(m.cellX, m.cellY - 80, 50, 80);
+if (m.hp > 0) {
+drawPerson(m.x, m.y, 20, 44, "#ff9900", "#b34700", "#333", 1, m.cycle, false, m.hitFlash > 0);
+if (m.freed) { ctx.fillStyle = "#042"; ctx.fillRect(m.x - 3, m.y - 9, 26, 4); ctx.fillStyle = "#00ffcc"; ctx.fillRect(m.x - 3, m.y - 9, 26 * (m.hp / m.maxHp), 4); }
+}
+});
+if (keycardDrop) { ctx.fillStyle = "#ffcc00"; ctx.fillRect(keycardDrop.x, keycardDrop.y, 16, 10); drawTag("TARJETA", keycardDrop.x + 8, keycardDrop.y - 6, "#ffcc00"); }
+robots.forEach(r => drawRobot(r));
+ctx.fillStyle = "#ff0055"; bullets.forEach(b => ctx.fillRect(b.x, b.y, 8, 4));
+ctx.fillStyle = "rgba(0, 255, 204, 0.25)"; ctx.fillRect(w.exitGate.x, w.exitGate.y, w.exitGate.w, w.exitGate.h);
+drawTag("SALIDA FINAL", w.exitGate.x + 22, w.exitGate.y - 8, "#00ffcc");
+} else if (room === 'boss') {
+ctx.fillStyle = "#180c16"; ctx.fillRect(0, 0, w.width, canvas.height);
+ctx.fillStyle = "#2d1628"; ctx.fillRect(0, w.floorY, w.width, 25);
+drawTag("CÁMARA SECRETA DEL ALCAIDE SUPREMO", canvas.width / 2, 28, "#ffcc00");
+drawRobot(boss, true);
+ctx.fillStyle = "#ff0055"; bullets.forEach(b => ctx.fillRect(b.x, b.y, 10, 5));
+} else if (room === 'courtroom') {
+ctx.fillStyle = "#14121d"; ctx.fillRect(0, 0, w.width, canvas.height);
+ctx.fillStyle = "#3e2723"; ctx.fillRect(0, w.floorY, w.width, 25);
+drawTag(`TRIBUNAL TEMPORAL - EXPEDIENTE ${Math.min(caseIdx + 1, 10)}/10`, canvas.width / 2, 28, "#ffcc00");
+// Estrado y papeles
+ctx.fillStyle = "#5d4037"; ctx.fillRect(w.desk.x, w.desk.y, w.desk.w, w.desk.h);
+ctx.fillStyle = "#fff"; ctx.fillRect(w.desk.x + 12, w.desk.y - 4, 18, 4);
+drawTag("USAR: LEER PAPELES", w.desk.x + 21, w.desk.y - 12, "#00ffcc");
+// Acusado actual en el banquillo
+if
+(caseIdx < cases.length) {
+const c = cases[caseIdx];
+drawPerson(w.accusedX, w.floorY - 44, 20, 44, c.shirt, "#263238", "#222", -1, 0);
+drawTag(c.name.split(" ")[0], w.accusedX + 10, w.floorY - 52, "#fff");
+}
+} else if (room === 'arena') {
+drawZombies();
+} else if (room === 'outside') {
+setTimeout(() => { msg.innerText = FAMILY[famI] + (famI < FAMILY.length - 1 ? " ▶ USAR" : ""); }, 0);
+ctx.fillStyle = "#162436"; ctx.fillRect(0, 0, w.width, canvas.height);
+ctx.fillStyle = "#238636"; ctx.fillRect(0, w.floorY, w.width, 25);
+drawTag("¡MUNDO EXTERIOR - ERES LIBRE!", canvas.width / 2, 35, "#00ffcc");
+drawPerson(w.familyX, w.floorY - 42, 20, 42, "#e040fb", "#3f51b5", "#4a2c11", -1, 0);
+drawPerson(w.familyX + 28, w.floorY - 30, 16, 30, "#00e5ff", "#1e88e5", "#222", -1, 0);
+drawTag("TU FAMILIA", w.familyX + 22, w.floorY - 52, "#fff");
+}
+adornos(w);
+const pShirt = room === 'courtroom' ? "#1a1a2e" : "#ff7700";
+drawPerson(player.x, player.y, player.w, player.h, pShirt, "#29b6f6", "#222", facing, player.grounded ? walkCycle : 0.8, player.atkTimer > 0, false, straitjacket);
+ctx.restore();requestAnimationFrame(() => { update(); draw(); });
+}
+draw();
+
+
+
+
+// ===== GUARDADO, PAUSA, SONIDO Y LOGROS =====
+var paused = false, audio = null, prev = { hp: 100, atk: 0, esc: false, room: 'cell' }, ticks = 0;
+const STORY = ['cell', 'duct', 'corridor', 'yard', 'boss', 'courtroom', 'max'];
+function load(k, d) { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } }
+function store(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+
+function beep(freq, dur, type = 'square', delay = 0) {
+  if (!audio) return;
+  const o = audio.createOscillator(), v = audio.createGain(), t = audio.currentTime + delay;
+  o.type = type; o.frequency.value = freq; v.gain.setValueAtTime(0.06, t); v.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(v); v.connect(audio.destination); o.start(t); o.stop(t + dur);
+}
+['touchstart', 'mousedown'].forEach(e => window.addEventListener(e, () => {
+  try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch (x) {}
+}, true));
+var logrosSesion = [];
+function misLogros() { return [...new Set([...load('pt_logros', []), ...logrosSesion])]; }
+function logro(n) {
+  if (misLogros().includes(n)) return;
+  logrosSesion.push(n); store('pt_logros', misLogros());
+  msg.innerText += ` 🏆 LOGRO: ${n}`;
+}
+function alarma(reason) {
+  [880, 440, 880, 440].forEach((f, i) => beep(f, 0.18, 'sawtooth', i * 0.2));
+  if (String(reason).startsWith('FINAL 3')) logro('Condenado');
+}
+
+function guardar() {
+  store('pt_save', { room, capturas, condena, doorOpen, hasKeycard, straitjacket, caseIdx, justiceScore, chips, hasHook, checkpoint });
+}
+function continuar() {
+  const d = load('pt_save', null); if (!d) return;
+  document.getElementById('intro').style.display = 'none';
+  started = true; gameMode = 'story'; initComplex(); initYard();
+  ({ capturas, condena, doorOpen, hasKeycard, straitjacket, caseIdx, justiceScore, chips, hasHook, checkpoint } = d);
+  room = d.room; camX = 0; player.hp = 100; player.x = 30; player.y = canvas.height - 25 - player.h;
+  if (room === 'max') { maxGuard = null; respawnMax(); }
+  if (room === 'duct') player.y -= 30;
+  msg.innerText = "Partida recuperada.";
+}
+
+setInterval(() => {
+  if (!started || paused) return;
+  if (player.hp < prev.hp) beep(110, 0.15, 'sawtooth');
+  if (player.atkTimer > prev.atk) beep(room === 'arena' || (room === 'riot' && riot.armed) ? 520 : 200, 0.06);
+  if (escaped && !prev.esc && room !== 'arena') {
+    logro({ riot: 'Líder del motín', max: 'Fuga de máxima seguridad', dig: 'Gran excavador', courtroom: 'Juez y libertad' }[prev.room] || 'Escape');
+    [523, 659, 784, 1046].forEach((f, i) => beep(f, 0.25, 'triangle', i * 0.15));
+    if (STORY.includes(prev.room) || prev.room === 'riot') store('pt_save', null);
+  }
+  ticks++;
+  if (!escaped && (room === 'boss' || (room === 'riot' && riot.boss)) && ticks % 4 === 0) beep([110, 110, 147, 98][(ticks / 4) % 4], 0.2, 'triangle');
+  if (!escaped && STORY.includes(room) && ticks % 30 === 0) guardar();
+  prev = { hp: player.hp, atk: player.atkTimer, esc: escaped, room };
+}, 60);
+
+(() => {
+  const css = document.createElement('style');
+  css.textContent = '#intro{display:block;overflow-y:auto}#intro p{margin-left:auto;margin-right:auto}#intro .big-btn{display:block;margin:10px auto 0;position:static}.modal{position:fixed;inset:0;background:rgba(7,8,12,.98);display:flex;flex-direction:column;justify-content:center;align-items:center;padding:20px;text-align:center;overflow-y:auto}.modal .big-btn{flex-shrink:0}#pausa{position:fixed;right:8px;top:74px;z-index:50;width:38px;height:38px;border-radius:8px;border:1px solid #00ffcc;background:#000a;color:#00ffcc;font-weight:bold}';
+  document.head.appendChild(css);
+  const boton = (texto, fn, padre) => { const b = document.createElement('button'); b.className = 'big-btn'; b.textContent = texto; b.onclick = fn; padre.appendChild(b); return b; };
+  const panel = () => { const d = document.createElement('div'); d.className = 'modal'; d.style.display = 'none'; d.style.zIndex = 200; document.body.appendChild(d); return d; };
+  const intro = document.getElementById('intro'), menu = panel(), lista = panel();
+  if (load('pt_save', null)) boton('CONTINUAR PARTIDA', continuar, intro);
+  boton('LOGROS', () => {
+    lista.innerHTML = '<h2>LOGROS</h2>';
+    ['Escape', 'Juez y libertad', 'Condenado', 'Líder del motín', 'Fuga de máxima seguridad', 'Gran excavador', 'Loco hasta el final'].forEach(n => {
+      const p = document.createElement('p'); const ok = misLogros().includes(n); p.textContent = (ok ? '✔ ' : '☆ ') + n;
+      p.style.color = ok ? '#39ff14' : '#777'; p.style.fontSize = '15px'; lista.appendChild(p); });
+    boton('CERRAR', () => lista.style.display = 'none', lista); lista.style.display = 'flex';
+  }, intro);
+  menu.innerHTML = '<h2>PAUSA</h2>';
+  boton('SEGUIR', () => { paused = false; menu.style.display = 'none'; }, menu);
+  boton('VOLVER AL MENÚ', () => { if (started && !escaped && STORY.includes(room)) guardar(); location.reload(); }, menu);
+  const b = document.createElement('button'); b.id = 'pausa'; b.textContent = 'II';
+  b.onclick = () => { if (!started) return; paused = true; keys.left = keys.right = false; firing = false; menu.style.display = 'flex'; };
+  document.body.appendChild(b);
+})();
+
+// ===== GRÁFICOS =====
+function adornos(w) {
+  const f = canvas.height - 25;
+  ctx.save();
+  if (room === 'yard' || room === 'outside') {
+    ctx.fillStyle = "#fff8"; for (let i = 0; i < 40; i++) ctx.fillRect((i * 97) % w.width, 45 + (i * 53) % 160, 2, 2);
+    ctx.fillStyle = "#f5f3ce"; ctx.beginPath(); ctx.arc(camX + canvas.width - 50, 70, 18, 0, 7); ctx.fill();
+  }
+  ctx.restore();
+}
+const personaBase = drawPerson;
+drawPerson = function (x, y, w, h, ...resto) {
+  ctx.save(); ctx.fillStyle = "rgba(0,0,0,0.35)"; ctx.fillRect(x - 2, y + h - 2, w + 4, 4); ctx.restore();
+  personaBase(x, y, w, h, ...resto);
+  const dir = resto[3] || 1;
+  ctx.save(); ctx.fillStyle = "#111"; ctx.fillRect(x + w / 2 + dir * 3 - 1, y + h * 0.14, 3, 3); ctx.restore();
+};
+
+// ===== TUTORIAL =====
+(() => {
+  const pasos = [
+    ["CONTROLES", "◀ ▶ moverte, ▲ saltar, GOLPE atacar, USAR hablar, abrir o comprar. El botón II pausa."],
+    ["ESCAPAR", "Sabotea el núcleo por el ducto o espera la hora del patio en el reloj."],
+    ["CAPTURAS", "A la tercera captura vas a máxima seguridad. Junta 3 chips. Con el gancho: mira un aro y toca USAR."],
+    ["MOTÍN", "En el patio habla con los 4 prisioneros para empezar la pelea final."],
+    ["ZOMBIES Y EXCAVAR", "En zombies mantén GOLPE para disparar. Al excavar, ▲ cava arriba y GOLPE abajo; cuida el ruido."]
+  ];
+  const d = document.createElement('div'); d.className = 'modal'; d.style.display = 'none'; d.style.zIndex = 200; document.body.appendChild(d);
+  let i = 0;
+  const ver = () => {
+    d.innerHTML = `<h2>${pasos[i][0]}</h2><p style="font-size:15px">${pasos[i][1]}</p><p>${i + 1} / ${pasos.length}</p>`;
+    const b = document.createElement('button'); b.className = 'big-btn'; b.textContent = i < pasos.length - 1 ? 'SIGUIENTE' : '¡A JUGAR!';
+    b.onclick = () => { if (++i < pasos.length) ver(); else { d.style.display = 'none'; store('pt_tutorial', 1); } };
+    d.appendChild(b); d.style.display = 'flex';
+  };
+  const t = document.createElement('button'); t.className = 'big-btn'; t.textContent = 'TUTORIAL'; t.onclick = () => { i = 0; ver(); };
+  document.getElementById('intro').appendChild(t);
+})();
+
+</script>
+</body>
+</html>
